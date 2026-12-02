@@ -8,6 +8,11 @@
 @interface YLServer ()
 @property (nonatomic, assign) int listenFD;
 @property (nonatomic, assign) BOOL running;
+- (NSString *)webRoot;
+- (void)respond:(int)client status:(int)status body:(NSData *)body type:(NSString *)type;
+- (NSString *)mimeOf:(NSString *)path;
+- (void)handleClient:(int)client;
+- (void)acceptLoop;
 @end
 
 @implementation YLServer {
@@ -65,8 +70,8 @@
 }
 
 - (NSString *)webRoot {
-    NSString *index = [[NSBundle mainBundle] pathForResource:@"index" withExtension:@"html" subdirectory:@"www"];
-    if (index.length > 0) { return [index stringByDeletingLastPathComponent]; }
+    NSURL *indexURL = [[NSBundle mainBundle] URLForResource:@"index" withExtension:@"html" subdirectory:@"www"];
+    if (indexURL.path.length > 0) { return [indexURL.path stringByDeletingLastPathComponent]; }
     return [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
 }
 
@@ -84,6 +89,7 @@
     *pathEnd = 0;
 
     NSString *raw = [NSString stringWithUTF8String:pathStart];
+    if (raw.length == 0) { return; }
     NSString *path = [raw componentsSeparatedByString:@"?"].firstObject;
     NSString *decoded = [path stringByRemovingPercentEncoding];
     if (decoded.length == 0) { decoded = @"/"; }
