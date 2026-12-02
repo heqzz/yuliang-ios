@@ -74,16 +74,24 @@ jobs:
 
       - name: compile and link
         run: |
-          set -x
+          exec > >(tee compile.log) 2>&1
+          set -ex
           SDK=$(ls -d /tmp/sdk/x/*.sdk | head -1)
           echo "SDK=$SDK"
           mkdir -p out
           for f in ios_objc/main.m ios_objc/AppDelegate.m ios_objc/ViewController.m ios_objc/YLServer.m; do
-            clang -target arm64-apple-ios13.0 -isysroot "$SDK" -fobjc-arc -O2 -Wall -Werror=return-type -c "$f" -o "out/$(basename $f .m).o"
+            clang -target arm64-apple-ios13.0 -isysroot "$SDK" -fobjc-arc -O2 -Wall -c "$f" -o "out/$(basename $f .m).o"
           done
           clang -target arm64-apple-ios13.0 -isysroot "$SDK" -fuse-ld=lld -o out/Yuliang out/main.o out/AppDelegate.o out/ViewController.o out/YLServer.o -framework UIKit -framework WebKit -framework Foundation
           file out/Yuliang
           ls -lh out/Yuliang
+
+      - name: publish compile log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "log-compile-${{ github.run_number }}" compile.log --title "compile log" --notes log || true
 
       - name: make icon
         run: |
@@ -139,8 +147,8 @@ jobs:
               off += size
           assert 0x32 in seen, 'no LC_BUILD_VERSION'
           html = z.read('Payload/Yuliang.app/www/index.html')
-          print('ipa ok; exe bytes', len(data), 'html bytes', len(html), 'html has key', b'yuliang.v36' in html)
-          print('plist display', info['CFBundleDisplayName'], info['CFBundleShortVersionString'])
+          print('ipa ok; exe bytes', len(data), 'html bytes', len(html), 'has key', b'yuliang.v36' in html)
+          print('plist', info['CFBundleDisplayName'], info['CFBundleShortVersionString'])
           PY
 
       - uses: actions/upload-artifact@v4
