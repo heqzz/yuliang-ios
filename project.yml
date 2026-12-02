@@ -1,0 +1,28 @@
+name: Yuliang
+options:
+  bundleIdPrefix: com.focustide
+  deploymentTarget:
+    iOS: "13.0"
+targets:
+  Yuliang:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: www
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: Sources/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.focustide.yuliang
+        PRODUCT_NAME: Yuliang
+        MARKETING_VERSION: "4.6"
+        CURRENT_PROJECT_VERSION: "460"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        ENABLE_BITCODE: NO
+        SWIFT_VERSION: "5.0"
