@@ -1,8 +1,6 @@
 name: build-ipa
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -18,7 +16,6 @@ jobs:
           curl -fsSL "https://aka.doubaocdn.com/s/Mzci8sURK9" -o www/index.html
           curl -fsSL "https://aka.doubaocdn.com/s/NuKTJdjupK" -o www/assets/icon-192.png
           test -s www/index.html
-          wc -c www/index.html www/assets/icon-192.png
 
       - name: make app icon
         run: |
@@ -27,31 +24,26 @@ jobs:
           mkdir -p "$D"
           echo '{"info":{"author":"xcode","version":1}}' > Sources/Assets.xcassets/Contents.json
           for s in 40 58 80 120 180 1024; do sips -z $s $s www/assets/icon-192.png --out "$D/icon-$s.png" >/dev/null; done
-          printf '%s' '{"images":[{"idiom":"universal","size":"20x20","scale":"2x","filename":"icon-40.png"},{"idiom":"universal","size":"29x29","scale":"2x","filename":"icon-58.png"},{"idiom":"universal","size":"40x40","scale":"2x","filename":"icon-80.png"},{"idiom":"universal","size":"60x60","scale":"2x","filename":"icon-120.png"},{"idiom":"universal","size":"60x60","scale":"3x","filename":"icon-180.png"},{"idiom":"ios-marketing","size":"1024x1024","scale":"1x","filename":"icon-1024.png"}],"info":{"author":"xcode","version":1}}' > "$D/Contents.json"
+          cp /dev/null "$D/Contents.json"
 
       - name: xcodegen
         run: |
           brew install xcodegen
           xcodegen generate
-          xcodebuild -project Yuliang.xcodeproj -list
 
       - name: build
-        id: build
         continue-on-error: true
         run: |
           xcodebuild -project Yuliang.xcodeproj -target Yuliang -sdk iphoneos -configuration Release -destination 'generic/platform=iOS' SYMROOT=$PWD/build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1
           echo "exit=$?"
-          grep -E "error:|BUILD" xcodebuild.log | head -40
-          exit $?
+          grep -E "error:|BUILD" xcodebuild.log | head -60
 
       - name: publish log
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="log-${{ github.run_number }}-${{ github.run_attempt }}"
-          gh release create "$TAG" xcodebuild.log --title "build log" --notes "build log" || true
-          ls build 2>/dev/null; ls build/Release-iphoneos 2>/dev/null
+          gh release create "log-${{ github.run_number }}-${{ github.run_attempt }}" xcodebuild.log --title "build log" --notes log || true
 
       - name: package
         run: |
@@ -60,12 +52,10 @@ jobs:
           mkdir -p Payload
           cp -R build/Release-iphoneos/Yuliang.app Payload/
           zip -qry yuliang.ipa Payload
-          unzip -l yuliang.ipa | head -20
           ls -lh yuliang.ipa
 
       - name: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="ipa-v4.6-${{ github.run_number }}"
-          gh release create "$TAG" yuliang.ipa --title "ipa v4.6" --notes "未签名 ipa，用爱思助手 Apple ID 自签后安装"
+          gh release create "ipa-macos-${{ github.run_number }}" yuliang.ipa --title "ipa (macos)" --notes unsigned
