@@ -8,6 +8,7 @@
 @interface YLServer ()
 @property (nonatomic, assign) int listenFD;
 @property (nonatomic, assign) BOOL running;
+- (int)openSocketOnPort:(int)want;
 - (NSString *)webRoot;
 - (void)respond:(int)client status:(int)status body:(NSData *)body type:(NSString *)type;
 - (NSString *)mimeOf:(NSString *)path;
@@ -19,9 +20,9 @@
     dispatch_queue_t _queue;
 }
 
-- (BOOL)start {
+- (int)openSocketOnPort:(int)want {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) { return NO; }
+    if (fd < 0) { return -1; }
     int yes = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
 
@@ -29,16 +30,28 @@
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = inet_addr("127.0.0.1");
-    addr.sin_port = 0;
+    addr.sin_port = htons((uint16_t)want);
 
-    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) { close(fd); return NO; }
-    if (listen(fd, 32) < 0) { close(fd); return NO; }
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) { close(fd); return -1; }
+    if (listen(fd, 32) < 0) { close(fd); return -1; }
 
     struct sockaddr_in bound;
     socklen_t blen = sizeof(bound);
-    if (getsockname(fd, (struct sockaddr *)&bound, &blen) < 0) { close(fd); return NO; }
-
+    if (getsockname(fd, (struct sockaddr *)&bound, &blen) < 0) { close(fd); return -1; }
     _port = ntohs(bound.sin_port);
+    return fd;
+}
+
+- (BOOL)start {
+    // 固定端口：origin 稳定，localStorage 才能在每次启动间延续
+    int wants[4] = { 8722, 8723, 8724, 0 };
+    int fd = -1;
+    for (int i = 0; i < 4; i++) {
+        fd = [self openSocketOnPort:wants[i]];
+        if (fd > 0) { break; }
+    }
+    if (fd <= 0) { return NO; }
+
     _listenFD = fd;
     _running = YES;
     _queue = dispatch_queue_create("yuliang.server", DISPATCH_QUEUE_SERIAL);
