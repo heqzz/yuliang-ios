@@ -64,6 +64,12 @@
     }
 }
 
+- (NSString *)webRoot {
+    NSString *index = [[NSBundle mainBundle] pathForResource:@"index" withExtension:@"html" subdirectory:@"www"];
+    if (index.length > 0) { return [index stringByDeletingLastPathComponent]; }
+    return [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
+}
+
 - (void)handleClient:(int)client {
     char buf[2048];
     ssize_t n = recv(client, buf, sizeof(buf) - 1, 0);
@@ -88,7 +94,7 @@
         return;
     }
 
-    NSString *root = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
+    NSString *root = [self webRoot];
     if (root.length == 0) {
         [self respond:client status:404 body:nil type:nil];
         return;
@@ -96,7 +102,7 @@
 
     NSString *file = [root stringByAppendingString:decoded];
     NSData *data = [NSData dataWithContentsOfFile:file];
-    if (data.length == 0 && decoded.length > 0) {
+    if (data == nil) {
         [self respond:client status:404 body:nil type:nil];
         return;
     }
