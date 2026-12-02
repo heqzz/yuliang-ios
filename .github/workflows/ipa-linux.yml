@@ -8,6 +8,9 @@ on:
       - 'ios_objc/**'
       - '.github/workflows/ipa-linux.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -34,7 +37,7 @@ jobs:
         run: |
           set -e
           mkdir -p /tmp/sdk
-          curl -sL "https://api.github.com/repos/theos/sdks/releases?per_page=100" -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -o /tmp/sdk/rel.json
+          curl -sL "https://api.github.com/repos/theos/sdks/releases?per_page=100" -o /tmp/sdk/rel.json
           python3 - <<'PY'
           import json, re
           d = json.load(open('/tmp/sdk/rel.json'))
@@ -58,7 +61,6 @@ jobs:
           ls -d /tmp/sdk/x/*.sdk
 
       - name: compile and link
-        continue-on-error: true
         run: |
           set -x
           SDK=$(ls -d /tmp/sdk/x/*.sdk | head -1)
@@ -79,18 +81,25 @@ jobs:
           A=Payload/Yuliang.app
           mkdir -p "$A/www"
           cp out/Yuliang "$A/"
-          sed "s/17.0/$(basename $SDK .sdk | sed 's/iPhoneOS//')/" ios_objc/Info.plist > "$A/Info.plist"
+          VER=$(basename "$SDK" .sdk | sed 's/iPhoneOS//')
+          sed "s/<string>17.0<\/string>/<string>$VER<\/string>/" ios_objc/Info.plist > "$A/Info.plist"
           cp web/index.html "$A/www/index.html"
           convert web/icon.png -resize 120x120 "$A/AppIcon60x60@2x.png"
           convert web/icon.png -resize 180x180 "$A/AppIcon60x60@3x.png"
-          command -v ldid > /dev/null && ldid -S "$A/Yuliang" && echo signed-adhoc || echo no-ldid
-          python3 -c "import plistlib;p=plistlib.load(open('Payload/Yuliang.app/Info.plist','rb'));print(p['CFBundleIdentifier'],p['CFBundleVersion'],p['MinimumOSVersion'])"
+          if command -v ldid > /dev/null; then ldid -S "$A/Yuliang" && echo signed-adhoc; else echo no-ldid; fi
+          python3 -c "import plistlib;p=plistlib.load(open('Payload/Yuliang.app/Info.plist','rb'));print(p['CFBundleIdentifier'],p['CFBundleVersion'],p['MinimumOSVersion'],p['DTPlatformVersion'])"
           find Payload -type f | head -20
           zip -qry yuliang.ipa Payload
           ls -lh yuliang.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yuliang-ipa
+          path: yuliang.ipa
 
       - name: publish ipa
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "ipa-linux-${{ github.run_number }}" yuliang.ipa --title "ipa v4.6" --notes "未签名 ipa，用爱思助手 Apple ID 自签后安装"
+          gh release create "ipa-linux-${{ github.run_number }}" yuliang.ipa --title "余量 ipa v4.6" --notes "未签名 ipa，用爱思助手 Apple ID 自签后安装" 2>&1 | tail -5
+          gh release list | head -3
