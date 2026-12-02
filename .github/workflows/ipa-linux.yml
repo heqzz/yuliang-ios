@@ -21,9 +21,10 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang lld imagemagick fonts-noto-cjk > /dev/null 2>&1
+          sudo apt-get install -y -qq ldid > /dev/null 2>&1 || true
           clang --version | head -2
           ls -l /usr/bin/ld64.lld 2>&1 | head -2
-          fc-match -f "%{file}\n" "Noto Sans CJK SC:style=Bold" | head -1
+          command -v ldid || echo "no ldid"
 
       - name: fetch page payload
         run: |
@@ -41,9 +42,10 @@ jobs:
           open("web/index.html", "w", encoding="utf-8").write(out)
           print("payload bytes:", len(out.encode()))
           PY
-          wc -c web/index.html
+          ls -l web/index.html
           grep -c "yuliang.v36" web/index.html
-          grep -c 'apple-mobile-web-app-capable' web/index.html
+          grep -c "apple-mobile-web-app-capable" web/index.html
+          grep -c "visualViewport" web/index.html
 
       - name: download ios sdk
         run: |
@@ -77,7 +79,7 @@ jobs:
           echo "SDK=$SDK"
           mkdir -p out
           for f in ios_objc/main.m ios_objc/AppDelegate.m ios_objc/ViewController.m ios_objc/YLServer.m; do
-            clang -target arm64-apple-ios13.0 -isysroot "$SDK" -fobjc-arc -O2 -Wall -c "$f" -o "out/$(basename $f .m).o"
+            clang -target arm64-apple-ios13.0 -isysroot "$SDK" -fobjc-arc -O2 -Wall -Werror=return-type -c "$f" -o "out/$(basename $f .m).o"
           done
           clang -target arm64-apple-ios13.0 -isysroot "$SDK" -fuse-ld=lld -o out/Yuliang out/main.o out/AppDelegate.o out/ViewController.o out/YLServer.o -framework UIKit -framework WebKit -framework Foundation
           file out/Yuliang
@@ -103,16 +105,43 @@ jobs:
           A=Payload/Yuliang.app
           mkdir -p "$A/www"
           cp out/Yuliang "$A/"
+          chmod 755 "$A/Yuliang"
           VER=$(basename "$SDK" .sdk | sed 's/iPhoneOS//')
           sed "s|<string>17.0</string>|<string>$VER</string>|" ios_objc/Info.plist > "$A/Info.plist"
           cp web/index.html "$A/www/index.html"
           cp icon120.png "$A/AppIcon60x60@2x.png"
           cp icon180.png "$A/AppIcon60x60@3x.png"
-          python3 -c "import plistlib;p=plistlib.load(open('Payload/Yuliang.app/Info.plist','rb'));print('plist ok',p['CFBundleIdentifier'],p['CFBundleVersion'],p['MinimumOSVersion'],p['DTPlatformVersion'])"
+          if command -v ldid > /dev/null; then ldid -S "$A/Yuliang" && echo adhoc-signed; fi
+          python3 -c "import plistlib;p=plistlib.load(open('Payload/Yuliang.app/Info.plist','rb'));print('plist',p['CFBundleIdentifier'],p['CFBundleVersion'],p['MinimumOSVersion'],p['DTPlatformVersion'])"
           find Payload -type f | sort
           zip -qry yuliang.ipa Payload
           ls -lh yuliang.ipa
-          unzip -l yuliang.ipa | tail -8
+
+      - name: verify ipa
+        run: |
+          set -e
+          python3 - <<'PY'
+          import zipfile, struct, plistlib, io
+          z = zipfile.ZipFile('yuliang.ipa')
+          names = z.namelist()
+          assert 'Payload/Yuliang.app/Yuliang' in names, names
+          info = plistlib.load(io.BytesIO(z.read('Payload/Yuliang.app/Info.plist')))
+          assert info['CFBundleExecutable'] == 'Yuliang'
+          assert info['MinimumOSVersion'] == '13.0'
+          data = z.read('Payload/Yuliang.app/Yuliang')
+          assert data[:4] == b'\xcf\xfa\xed\xfe', 'not arm64 macho'
+          ncmds = struct.unpack('<I', data[16:20])[0]
+          off = 32
+          seen = set()
+          for _ in range(ncmds):
+              cmd, size = struct.unpack('<II', data[off:off+8])
+              seen.add(cmd)
+              off += size
+          assert 0x32 in seen, 'no LC_BUILD_VERSION'
+          html = z.read('Payload/Yuliang.app/www/index.html')
+          print('ipa ok; exe bytes', len(data), 'html bytes', len(html), 'html has key', b'yuliang.v36' in html)
+          print('plist display', info['CFBundleDisplayName'], info['CFBundleShortVersionString'])
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
