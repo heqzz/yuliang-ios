@@ -56,10 +56,10 @@ jobs:
           import json, re
           d = json.load(open('/tmp/sdk/rel.json'))
           urls = [a['browser_download_url'] for r in d for a in r.get('assets', [])]
-          cands = [u for u in urls if re.search(r'iPhoneOS[\d.]+\.sdk\.tar\.(xz|gz)$', u)]
+          cands = [u for u in urls if re.search(r'iPhoneOS[\d.]+.sdk.tar.(xz|gz)$', u)]
           print('candidates:', cands)
           def ver(u):
-              m = re.search(r'iPhoneOS([\d.]+)\.sdk', u)
+              m = re.search(r'iPhoneOS([\d.]+).sdk', u)
               return tuple(int(x) for x in m.group(1).split('.'))
           cands.sort(key=ver)
           open('/tmp/sdk/url.txt', 'w').write(cands[-1])
@@ -96,11 +96,20 @@ jobs:
       - name: make icon
         run: |
           set -e
-          FONT=$(fc-match -f "%{file}" "Noto Sans CJK SC:style=Bold")
-          echo "FONT=$FONT"
-          convert -size 1024x1024 xc:"#0B63F3" -font "$FONT" -fill white -pointsize 700 -gravity center -annotate +0+30 "余" icon1024.png \
-            || convert -size 1024x1024 xc:"#0B63F3" -font DejaVu-Sans-Bold -fill white -pointsize 760 -gravity center -annotate +0+40 "¥" icon1024.png
+          curl -sSL --retry 3 --retry-delay 2 "https://media.doubao.com/space/api/box/stream/download/all_by_mount_point/XR7jb7L5XoohbixhMYlc6XpTndb" -o icon1024.png || true
+          SIZE=0
+          if [ -s icon1024.png ]; then SIZE=$(stat -c%s icon1024.png); fi
+          echo "icon bytes=$SIZE"
+          if [ "$SIZE" -lt 400000 ]; then
+            echo "remote icon unavailable, drawing fallback"
+            rm -f icon1024.png
+            FONT=$(fc-match -f "%{file}" "Noto Sans CJK SC:style=Bold")
+            echo "FONT=$FONT"
+            convert -size 1024x1024 xc:"#0B63F3" -font "$FONT" -fill white -pointsize 700 -gravity center -annotate +0+30 "余" icon1024.png \
+              || convert -size 1024x1024 xc:"#0B63F3" -font DejaVu-Sans-Bold -fill white -pointsize 760 -gravity center -annotate +0+40 "¥" icon1024.png
+          fi
           identify icon1024.png
+          convert icon1024.png -resize 1024x1024! icon1024.png
           convert icon1024.png -resize 120x120 icon120.png
           convert icon1024.png -resize 180x180 icon180.png
           ls -l icon*.png
@@ -160,5 +169,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "ipa-v46-${{ github.run_number }}" yuliang.ipa --title "余量 ipa v4.6" --notes "未签名 ipa，用爱思助手 Apple ID 自签后安装" 2>&1 | tail -5
+          gh release create "ipa-v46-${{ github.run_number }}" yuliang.ipa --title "balance ipa 5.9.1" --notes "未签名 ipa，用爱思助手 Apple ID 自签后安装" 2>&1 | tail -5
           gh release list | head -5
